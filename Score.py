@@ -16,22 +16,37 @@ Storage rules:
 import os
 import tempfile
 
-from Utils import BAD_RETURN_CODE, SCORES_FILE_NAME
+import Utils
+from Utils import BAD_RETURN_CODE
 
 MIN_DIFFICULTY = 1
 MAX_DIFFICULTY = 5
 POINTS_PER_LEVEL = 3
 BASE_POINTS = 5
 
-# Kept next to the program files so the score survives restarts no matter
-# which directory the application is started from.
-SCORES_FILE_PATH = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), SCORES_FILE_NAME
-)
+# Where the score is stored. The location is configured once in Utils so the
+# console game and the score web service always use the same file.
+SCORES_FILE_PATH = Utils.SCORES_FILE_PATH
 
 
 class ScoreError(Exception):
     """Raised when the saved score cannot be read or written safely."""
+
+
+class ScoreFileMissingError(ScoreError):
+    """No score has been saved yet (the score file does not exist)."""
+
+
+class ScoreFileInvalidError(ScoreError):
+    """The score file is empty or does not hold one non-negative number."""
+
+
+class ScoreFileUnreadableError(ScoreError):
+    """The score file exists but could not be read (permissions, I/O)."""
+
+
+class ScoreFileWriteError(ScoreError):
+    """The new score could not be saved."""
 
 
 def points_for_win(difficulty):
@@ -52,30 +67,40 @@ def points_for_win(difficulty):
     return (difficulty * POINTS_PER_LEVEL) + BASE_POINTS
 
 
-def read_score():
-    """Return the saved score, or 0 if no score file exists yet.
+def read_score(missing_ok=True):
+    """Return the saved score.
 
-    Raises ScoreError if the file exists but cannot be read, or does not
-    contain a single non-negative whole number.
+    If no score file exists yet, return 0 when `missing_ok` is True (the
+    console game starts from zero) or raise ScoreFileMissingError when it is
+    False (the web service must not show a made-up score).
+
+    Raises ScoreFileUnreadableError if the file cannot be read, and
+    ScoreFileInvalidError if it does not hold one non-negative whole number.
     """
     try:
-        with open(SCORES_FILE_PATH, "r", encoding="utf-8") as scores_file:
+        # utf-8-sig also accepts a byte-order mark that some Windows editors
+        # add when the file is saved by hand.
+        with open(SCORES_FILE_PATH, "r", encoding="utf-8-sig") as scores_file:
             content = scores_file.read().strip()
-    except FileNotFoundError:
-        return 0
+    except FileNotFoundError as error:
+        if missing_ok:
+            return 0
+        raise ScoreFileMissingError(
+            f"score file '{SCORES_FILE_PATH}' does not exist"
+        ) from error
     except (OSError, UnicodeDecodeError) as error:
-        raise ScoreError(
+        raise ScoreFileUnreadableError(
             f"could not read score file '{SCORES_FILE_PATH}': {error}"
         ) from error
 
     if not content:
-        raise ScoreError(f"score file '{SCORES_FILE_PATH}' is empty")
+        raise ScoreFileInvalidError(f"score file '{SCORES_FILE_PATH}' is empty")
     # Only plain ASCII digits are accepted: this rejects negative numbers,
     # decimals, extra words and multiple values.
     if not (content.isascii() and content.isdigit()):
         # Shown with ascii() and shortened so any console can print it.
         preview = content if len(content) <= 40 else content[:40] + "..."
-        raise ScoreError(
+        raise ScoreFileInvalidError(
             f"score file '{SCORES_FILE_PATH}' must contain one non-negative "
             f"whole number, but contains {preview!a}"
         )
@@ -90,7 +115,7 @@ def write_score(score):
     Raises ScoreError if the score cannot be saved.
     """
     if isinstance(score, bool) or not isinstance(score, int) or score < 0:
-        raise ScoreError(f"refusing to save invalid score {score!r}")
+        raise ScoreFileWriteError(f"refusing to save invalid score {score!r}")
 
     directory = os.path.dirname(SCORES_FILE_PATH)
     temp_path = None
@@ -98,12 +123,18 @@ def write_score(score):
         fd, temp_path = tempfile.mkstemp(
             dir=directory, prefix=".scores-", suffix=".tmp"
         )
-        with os.fdopen(fd, "w", encoding="utf-8") as temp_file:
+        try:
+            temp_file = os.fdopen(fd, "w", encoding="utf-8")
+        except BaseException:
+            # Close the raw handle, otherwise Windows can't delete the file.
+            os.close(fd)
+            raise
+        with temp_file:
             temp_file.write(f"{score}\n")
         os.replace(temp_path, SCORES_FILE_PATH)
         temp_path = None
     except OSError as error:
-        raise ScoreError(
+        raise ScoreFileWriteError(
             f"could not write score file '{SCORES_FILE_PATH}': {error}"
         ) from error
     finally:

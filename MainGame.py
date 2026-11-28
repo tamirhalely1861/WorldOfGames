@@ -4,10 +4,15 @@ from Live import welcome, load_game
 
 
 def main():
-    name = input("Please enter your name: ").strip() or "Player"
-    print(welcome(name))
-    result = load_game()
-    
+    try:
+        name = input("Please enter your name: ").strip() or "Player"
+        print(welcome(name))
+        result = load_game()
+    except (EOFError, KeyboardInterrupt):
+        # The player closed the input (Ctrl+Z / Ctrl+D) or pressed Ctrl+C.
+        print("\nGoodbye!")
+        return
+
     if result is True:
         print("\nWell done! You won this round.")
     elif result is False:

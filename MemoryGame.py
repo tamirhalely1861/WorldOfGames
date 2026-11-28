@@ -2,7 +2,7 @@
 
 import random, time
 
-from Utils import Screen_cleaner
+from Utils import Screen_cleaner, is_plain_number
 
 SHOW_SECONDS = 0.7
 NUMBER_LOW = 1
@@ -38,11 +38,12 @@ def get_list_from_user(difficulty):
         if len(tokens) != difficulty:
             print(f"Please enter exactly {difficulty} numbers separated by spaces.")
             continue
-        try:
-            numbers = [int(token) for token in tokens]
-        except ValueError:
+        # int() alone would also accept "+5", "1_0" or digits from other
+        # scripts, which aren't what the player was shown.
+        if not all(is_plain_number(token) for token in tokens):
             print("Please enter whole numbers only.")
             continue
+        numbers = [int(token) for token in tokens]
         if not all(NUMBER_LOW <= n <= NUMBER_HIGH for n in numbers):
             print(f"Each number must be between {NUMBER_LOW} and {NUMBER_HIGH}.")
             continue
