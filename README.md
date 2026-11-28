@@ -1,8 +1,9 @@
 # World of Games (WoG)
 
 A small Python console application that bundles three playable games behind a
-single menu. This is **Part 1** of a cumulative DevOps project; later parts add
-persistent scores, a web service, containers, automation and deployment.
+single menu. This is **Part 2** of a cumulative DevOps project: Part 1 built
+the games, Part 2 adds a persistent score. Later parts add a web service,
+containers, automation and deployment.
 
 ## The games
 
@@ -16,6 +17,31 @@ Every game offers difficulty levels **1–5**: higher difficulty means a larger
 range (Guess), a longer sequence (Memory), or a tighter margin of error
 (Currency Roulette).
 
+## Scoring
+
+Each win adds points to a single shared score total saved in `Scores.txt`:
+
+```
+POINTS_OF_WINNING = (difficulty * 3) + 5
+```
+
+| Difficulty | 1 | 2 | 3 | 4 | 5 |
+|------------|---|---|---|---|---|
+| Points     | 8 | 11 | 14 | 17 | 20 |
+
+A loss, invalid input or a cancelled round adds nothing.
+
+- If `Scores.txt` doesn't exist, the score starts at 0 and the file is created
+  on the first win.
+- `Scores.txt` must contain one non-negative whole number. If it is empty,
+  contains other text or holds a negative number, the game reports an error
+  and leaves the file alone; it never resets your score silently.
+- Permission or write errors are reported and the score is not updated.
+  Writes go to a temporary file first, so a failed save can't damage the
+  existing score.
+
+All score storage lives in `Score.py`, so it can be replaced by a database later.
+
 ## Project structure
 
 ```
@@ -25,7 +51,8 @@ WorldOfGames/
 ├── GuessGame.py             # Guess Game logic
 ├── MemoryGame.py            # Memory Game logic
 ├── CurrencyRouletteGame.py  # Currency Roulette logic + live USD->ILS rate
-├── Utils.py                 # Shared input helper (whole number in a range)
+├── Score.py                 # Score persistence (read/validate/save Scores.txt)
+├── Utils.py                 # Shared constants, input helper, screen cleaner
 ├── requirements.txt         # External dependencies
 └── README.md
 ```
@@ -57,6 +84,7 @@ python MainGame.py
 
 You will be asked for your name, see the welcome message, choose a game (1–3)
 and a difficulty (1–5), then play one round and get a win or loss result.
+A win shows your updated total score.
 
 ## Notes
 
