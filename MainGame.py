@@ -17,6 +17,8 @@ def main():
         print("\nWell done! You won this round.")
     elif result is False:
         print("\nBetter luck next time!")
+    # result is None: the round was cancelled; load_game already explained why.
+
 
 if __name__ == "__main__":
     main()

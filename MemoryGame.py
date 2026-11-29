@@ -1,6 +1,7 @@
 """Memory Game: memorise a sequence of numbers, then type it back from memory."""
 
-import random, time
+import random
+import time
 
 from Utils import Screen_cleaner, is_plain_number
 

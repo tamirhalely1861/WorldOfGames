@@ -1,3 +1,5 @@
+"""Shared helpers for the World of Games application."""
+
 import os
 
 # Name of the file that stores the player's accumulated score.

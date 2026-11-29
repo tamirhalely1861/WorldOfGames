@@ -48,6 +48,7 @@ def choose_game():
     title, module, _description = GAMES[choice]
     return title, module
 
+
 def choose_difficulty():
     """Prompt for and return a difficulty level between 1 and 5."""
     return get_int_in_range(
@@ -56,6 +57,7 @@ def choose_difficulty():
         MIN_DIFFICULTY,
         MAX_DIFFICULTY,
     )
+
 
 def load_game():
     """Run the full selection flow and play one round of the chosen game.
