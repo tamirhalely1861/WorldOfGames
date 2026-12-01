@@ -29,15 +29,20 @@ def get_usd_to_ils_rate():
     """Return the current USD -> ILS exchange rate from a live currency API.
 
     Raises RateUnavailableError if the API is unreachable, times out, returns
-    an invalid response, or does not include the ILS rate.
+    an invalid response, or does not include a positive ILS rate.
     """
     try:
         response = requests.get(API_URL, timeout=API_TIMEOUT_SECONDS)
         response.raise_for_status()
         data = response.json()
-        return data["rates"]["ILS"]
-    except (requests.RequestException, ValueError, KeyError) as error:
+        rate = data["rates"]["ILS"]
+    except (requests.RequestException, ValueError, KeyError, TypeError) as error:
         raise RateUnavailableError(str(error)) from error
+
+    if isinstance(rate, bool) or not isinstance(rate, (int, float)) \
+            or not rate > 0 or rate == float("inf"):
+        raise RateUnavailableError(f"invalid ILS rate in response: {rate!r}")
+    return rate
 
 
 def to_money(value):

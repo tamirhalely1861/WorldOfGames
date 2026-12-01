@@ -1,0 +1,15 @@
+services:
+  score-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: wg/world-of-games:latest
+    ports:
+      - "8777:5000"
+    volumes:
+      - type: bind
+        source: ./tests/e2e-score.txt
+        target: /Scores.txt
+        read_only: true
+        bind:
+          create_host_path: false

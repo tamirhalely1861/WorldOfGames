@@ -3,8 +3,9 @@
 import GuessGame
 import MemoryGame
 import CurrencyRouletteGame
+import Score
 from CurrencyRouletteGame import RateUnavailableError
-from Utils import get_int_in_range
+from Utils import BAD_RETURN_CODE, get_int_in_range
 
 GAMES = {
     1: (
@@ -65,12 +66,16 @@ def load_game():
     was cancelled (for example, the exchange rate could not be retrieved, or a
     technical error occurred) so a cancelled round is never reported as a win
     or a loss.
+
+    Only a win adds points: add_score is called exactly once, with this
+    round's difficulty. Losses and cancelled rounds never change the score.
     """
     title, module = choose_game()
     difficulty = choose_difficulty()
     print(f"\nStarting {title} (difficulty {difficulty})...\n")
+
     try:
-        return bool(module.play(difficulty))
+        result = module.play(difficulty)
     except RateUnavailableError as error:
         print(
             "Round cancelled: could not retrieve the exchange rate "
@@ -80,3 +85,10 @@ def load_game():
     except Exception as error:
         print(f"Round cancelled because of a technical error: {error}")
         return None
+
+    if result is True:
+        new_score = Score.add_score(difficulty)
+        if new_score != BAD_RETURN_CODE:
+            print(f"Score saved. Your total score is now {new_score}.")
+        return True
+    return False

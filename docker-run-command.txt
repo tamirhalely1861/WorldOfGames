@@ -1,0 +1,12 @@
+Start the score service and build its image with:
+docker compose up --build
+
+Open http://localhost:8777. Host port 8777 forwards to container port 5000.
+Stop the service with:
+docker compose down
+
+To run the container directly (after building the image):
+docker run --rm -p 8777:5000 -v "$(pwd)/tests/e2e-score.txt:/Scores.txt:ro" wg/world-of-games:latest
+
+Build the image directly if needed:
+docker build -t wg/world-of-games:latest .
