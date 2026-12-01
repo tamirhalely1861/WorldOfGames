@@ -1,9 +1,8 @@
 # World of Games (WoG)
 
 A small Python console application that bundles three playable games behind a
-single menu. This is **Part 2** of a cumulative DevOps project: Part 1 built
-the games, Part 2 adds a persistent score and a small web service that shows
-it. Later parts add containers, automation and deployment.
+single menu. It also includes persistent score storage, a Flask score service,
+a Docker Compose setup, and an optional browser end-to-end check.
 
 ## The games
 
@@ -44,13 +43,20 @@ All score storage lives in `Score.py`, so it can be replaced by a database later
 
 ### Where the score file lives
 
-The console game and the score web service always use the same file, set in
-one place (`Utils.SCORES_FILE_PATH`):
+`Utils.SCORES_FILE_PATH` selects the score file for both the console game and
+the score service:
 
-- By default it's `Scores.txt` next to the program files, whichever folder you
-  start the programs from.
-- Set the `WOG_SCORES_FILE` environment variable to use another file. The
-  container sets `WOG_SCORES_FILE=/Scores.txt`.
+- When run on the host without an override, the console game uses the real
+  project-root `Scores.txt` beside `Utils.py`.
+- Set `WOG_SCORES_FILE` to use a different file. The container uses
+  `WOG_SCORES_FILE=/Scores.txt`.
+- For the isolated Compose/browser test, `tests/e2e-score.txt` (containing
+  `100`) is mounted read-only at `/Scores.txt`. This test fixture is separate
+  from the host's real `Scores.txt`; Compose fails if the fixture is missing
+  instead of creating a directory in its place.
+
+The browser check's accepted range of 1–1000 is only a test condition. The
+application itself does not impose 1000 as a maximum score.
 
 ## Score web service
 
@@ -81,6 +87,38 @@ doesn't reveal file paths (the full error goes to the service's log).
 | `WOG_HOST` | `127.0.0.1` | Address to listen on (`0.0.0.0` in the container) |
 | `WOG_PORT` | `5000` | Port to listen on |
 
+### Run the service in Docker
+
+The Compose service listens on port `5000` inside the container and publishes
+it as port `8777` on the host. Ensure the test fixture exists before startup:
+
+```bash
+docker compose up --build -d
+```
+
+Open <http://localhost:8777>. The port mapping is `host:container` (`8777:5000`);
+`EXPOSE` documents the container port but does not publish it by itself. Stop
+the service with:
+
+```bash
+docker compose down
+```
+
+For a direct `docker run` command that uses the same isolated score fixture,
+see [docker-run-command.txt](./docker-run-command.txt).
+
+## Component responsibilities
+
+| Component | Responsibility |
+|-----------|----------------|
+| `MainGame.py`, `Live.py` | Start the console game, prompt for a name, show the menu, and run a selected round. |
+| `MemoryGame.py`, `GuessGame.py`, `CurrencyRouletteGame.py` | Implement each game's rules. |
+| `Score.py` | Read, validate, and safely update the shared score file. |
+| `Utils.py` | Define the score-file path and provide shared input and terminal helpers. |
+| `MainScores.py`, `templates/score.html` | Serve the current score as a web page. |
+| `tests/` | Hold unit tests, the browser check, and its isolated score fixture. |
+| `Dockerfile`, `docker-compose.yml` | Build and run the score service with the test fixture mounted read-only. |
+
 ## Project structure
 
 ```
@@ -95,8 +133,11 @@ WorldOfGames/
 ├── CurrencyRouletteGame.py  # Currency Roulette logic + live USD->ILS rate
 ├── Score.py                 # Score persistence (read/validate/save Scores.txt)
 ├── Utils.py                 # Shared constants, input helper, screen cleaner
-├── tests/                   # Automated tests (unittest)
+├── tests/                   # Unit tests, e2e.py, and e2e-score.txt fixture
+├── Dockerfile               # Container image for the score service
+├── docker-compose.yml       # Service, port mapping, and isolated score mount
 ├── requirements.txt         # External dependencies
+├── requirements-e2e.txt     # Optional Selenium/browser-test dependencies
 └── README.md
 ```
 
@@ -106,8 +147,11 @@ Menu logic lives in `Live.py`; each game keeps its own rules in its own module.
 
 - **Python 3.9+**
 - [`requests`](https://pypi.org/project/requests/), used by Currency Roulette
-  to fetch the exchange rate.
-- [`Flask`](https://pypi.org/project/Flask/), used by the score web service.
+  to fetch the exchange rate, and [`Flask`](https://pypi.org/project/Flask/),
+  used by the score web service. Both are listed in `requirements.txt`.
+- The optional browser test also needs Selenium and an installed Chrome
+  browser. `requirements-e2e.txt` includes `requirements.txt` plus Selenium;
+  Selenium is not required in the application container.
 
 ## Setup
 
@@ -145,6 +189,25 @@ simulated).
 ```bash
 python -m unittest discover -s tests -t . -v
 ```
+
+The browser check in `tests/e2e.py` requires Chrome and Selenium. Install the
+optional dependencies, ensure `tests/e2e-score.txt` exists, and start the
+Compose service. The fixture contains `100` and is mounted read-only at
+`/Scores.txt` inside the container; it does not use or overwrite the console
+game's `Scores.txt`.
+
+```bash
+pip install -r requirements-e2e.txt
+docker compose up --build -d
+python tests/e2e.py
+docker compose down
+```
+
+It opens Chrome at <http://localhost:8777>. The process exits with `0` when the
+score check passes and `-1` on failure (some systems display `-1` as `255`);
+automation should treat any nonzero exit code as failure. The browser is closed
+after the check, including if an exception occurs. It waits for the page's
+`id="score"` element and accepts only a whole number from 1 through 1000.
 
 ## Notes
 
